@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+package-lock.json
+yarn.lock
+
+# IDE
+.idea/
+.vscode/
+*.iml
+*.swp
+*.swo
+*~
+
+# Test reports & generated files
+reports/
+test-results/
+.cucumber/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Environment
+.env
+.env.local

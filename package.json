@@ -1,0 +1,28 @@
+{
+  "name": "bankingautomation",
+  "version": "1.0.0",
+  "main": "index.js",
+  "scripts": {
+    "test": "cucumber-js",
+    "test:headed": "cucumber-js --world-parameters '{\"headless\": false}'",
+    "test:tags": "cucumber-js",
+    "pretest:report": "node -e \"require('fs').mkdirSync('reports', { recursive: true })\"",
+    "test:report": "cucumber-js --profile report",
+    "test:parallel": "cucumber-js --profile parallel",
+    "pretest:parallel:report": "node -e \"require('fs').mkdirSync('reports', { recursive: true })\"",
+    "test:parallel:report": "cucumber-js --profile parallelReport"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "description": "",
+  "devDependencies": {
+    "@axe-core/playwright": "^4.11.1",
+    "@cucumber/cucumber": "^12.7.0",
+    "@playwright/test": "^1.59.1",
+    "@types/node": "^25.5.2",
+    "playwright": "^1.59.1",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.9.3"
+  }
+}
