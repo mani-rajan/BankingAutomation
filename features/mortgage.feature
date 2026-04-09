@@ -13,10 +13,10 @@ Feature: Mortgage calculator journey
 	And I enter <propertyCost> as property value
 	And I enter <deposit> as deposit amount
 	And I enter <mortgageYears> years
-	And Validate Loan to Value, How much you might need to borrow, Estimated monthly payments and Your deposit amount section
+	And Validate Loan and Details are Displayed
 	And I click Get results
 	Then I should see mortgage results displayed
 
 	Examples:
 	  | propertyCost | deposit | mortgageYears |
-	  | 3000000      | 300000  | 20            |
+	  | 300000      | 30000  | 20            |

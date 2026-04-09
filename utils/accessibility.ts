@@ -1,13 +1,26 @@
 import AxeBuilder from '@axe-core/playwright';
 import { Page } from 'playwright';
 
-type AccessibilityOptions = {
+export type AccessibilityOptions = {
     contextName?: string;
     failOnViolation?: boolean;
     includedImpacts?: string[];
 };
 
-export async function runAccessibilityCheck(page: Page, options: AccessibilityOptions = {}) {
+export type AccessibilityResult = {
+    contextName: string;
+    passed: boolean;
+    violationCount: number;
+    violations: Array<{
+        id: string;
+        impact: string;
+        nodes: number;
+    }>;
+    passedRulesCount: number;
+    timestamp: string;
+};
+
+export async function runAccessibilityCheck(page: Page, options: AccessibilityOptions = {}): Promise<AccessibilityResult> {
     const {
         contextName = 'page',
         failOnViolation = true,
@@ -22,6 +35,19 @@ export async function runAccessibilityCheck(page: Page, options: AccessibilityOp
         return includedImpacts.includes(violation.impact);
     });
 
+    const a11yResult: AccessibilityResult = {
+        contextName,
+        passed: violations.length === 0,
+        violationCount: violations.length,
+        violations: violations.map((v) => ({
+            id: v.id,
+            impact: v.impact || 'unknown',
+            nodes: v.nodes.length
+        })),
+        passedRulesCount: results.passes.length,
+        timestamp: new Date().toISOString()
+    };
+
     if (violations.length > 0) {
         console.error(`[A11Y] ${contextName} has ${violations.length} ${includedImpacts.join('/')} violation(s).`);
         console.error(
@@ -30,7 +56,9 @@ export async function runAccessibilityCheck(page: Page, options: AccessibilityOp
         if (failOnViolation) {
             throw new Error(`[A11Y] ${contextName} failed accessibility checks`);
         }
+    } else {
+        console.log(`[A11Y] ✓ ${contextName} passed accessibility checks (${results.passes.length} rules passed)`);
     }
 
-    return results;
+    return a11yResult;
 }

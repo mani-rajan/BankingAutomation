@@ -22,15 +22,13 @@ export const locators = {
     jointApplication: '//label[contains(normalize-space(),"someone else")]',
     firstTimeBuyerYesRadio: '//label[contains(normalize-space(),"Yes")]',
     continueButton: '//button[normalize-space()="Continue"]',
-    seeMortgageRatesAndCosts: '//label[contains(normalize-space(),"See mortgage rates and costs")]',
     getResultsButton: '//button[normalize-space()="Get results"]',
-    resultsUrlGlob: '**/*mortgage*',
-    keySections: [
-        'Loan to Value',
-        'How much you might need to borrow',
-        'Estimated monthly payments',
-        'Your deposit amount'
-    ],
+    resultsSearchMortgageDealsText: 'Search mortgage deals',
+    resultsDealsOfferedText: 'Here are the deals we can offer you',
+    loanToValueHeadingText: 'Loan to Value',
+    loanToValueDetailsLocator: '//*[contains(normalize-space(),"This figure is always shown as a percentage")]',
+    loanToValueDetailsPrefixText: 'This figure is always shown as a percentage and is based on the property value of',
+    loanToValueDetailsDepositConnectorText: 'and your deposit of',
     depositField: 'id=rateCheckerDeposit',
     propertyValueField: 'id=rateCheckerPropertyPrice',
     mortgageYearsField: 'id=rateCheckerTerm'

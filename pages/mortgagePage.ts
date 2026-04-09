@@ -2,6 +2,7 @@ import { expect } from '@playwright/test';
 import { Frame, Page } from 'playwright';
 import { locators } from '../locators/locators';
 import { dismissCookieConsentIfPresent } from '../utils/cookieConsent';
+import { properties } from '../config/properties';
 
 export class MortgagePage {
     constructor(private page: Page) {}
@@ -10,19 +11,21 @@ export class MortgagePage {
         await dismissCookieConsentIfPresent(this.page);
         const calculatorLink = this.page.locator(locators.firstTimeBuyerCalculatorLink).first();
         if (await calculatorLink.isVisible()) {
-            const popupPromise = this.page.context().waitForEvent('page', { timeout: 5000 }).catch(() => null);
-            await calculatorLink.click();
-            const popupPage = await popupPromise;
+            // Force same-tab navigation to avoid opening a new browser tab/window.
+            await calculatorLink.evaluate((node) => {
+                if (node instanceof HTMLAnchorElement) {
+                    node.target = '_self';
+                    node.removeAttribute('rel');
+                }
+            });
 
-            if (popupPage) {
-                this.page = popupPage;
-                await this.page.waitForLoadState('domcontentloaded');
-            } else {
-                await this.page.waitForLoadState('domcontentloaded');
-            }
+            await Promise.all([
+                this.page.waitForLoadState('domcontentloaded'),
+                calculatorLink.click()
+            ]);
 
             await dismissCookieConsentIfPresent(this.page);
-            await this.page.locator(locators.buyHomeRadio).first().waitFor({ state: 'visible', timeout: 15000 });
+            await this.page.locator(locators.buyHomeRadio).first().waitFor({ state: 'visible', timeout: properties.timeouts.element });
             return;
         }
         throw new Error('First time buyer calculator link is not visible');
@@ -31,7 +34,7 @@ export class MortgagePage {
     async selectBuyAHome() {
         await dismissCookieConsentIfPresent(this.page);
         const buyHomeRadio = this.page.locator(locators.buyHomeRadio).first();
-        await buyHomeRadio.waitFor({ state: 'visible', timeout: 15000 });
+        await buyHomeRadio.waitFor({ state: 'visible', timeout: properties.timeouts.element });
         if (await buyHomeRadio.isVisible()) {
             await buyHomeRadio.check({ force: true });
             return;
@@ -99,7 +102,7 @@ export class MortgagePage {
     }
 
     async clickContinue() {
-        const timeoutMs = 15000;
+        const timeoutMs = properties.timeouts.element;
         const start = Date.now();
 
         while (Date.now() - start < timeoutMs) {
@@ -107,8 +110,8 @@ export class MortgagePage {
                 const continueButton = scope.locator(locators.continueButton).first();
                 if (await continueButton.isVisible()) {
                     await continueButton.click();
-                    await this.page.getByText(/Please wait a few seconds while your content loads/i).first().waitFor({ state: 'hidden', timeout: 15000 }).catch(() => null);
-                    await this.page.waitForTimeout(700);
+                    await this.page.getByText('Please wait a few seconds while your content loads', { exact: false }).first().waitFor({ state: 'hidden', timeout: properties.timeouts.element }).catch(() => null);
+                    await this.page.waitForTimeout(properties.timeouts.pollDelay);
                     return;
                 }
             }
@@ -117,39 +120,12 @@ export class MortgagePage {
                 return;
             }
 
-            await this.page.waitForTimeout(300);
+            await this.page.waitForTimeout(properties.timeouts.shortPollDelay);
         }
 
         throw new Error('Continue button is not visible and borrowing form is not loaded');
     }
 
-    async selectSeeMortgageRatesAndCosts() {
-        await dismissCookieConsentIfPresent(this.page);
-
-        if (await this.isBorrowingFormVisible()) {
-            return;
-        }
-
-        for (const scope of this.getScopes()) {
-            const ratesAndCostsControl = scope.locator(locators.seeMortgageRatesAndCosts).first();
-            if (await ratesAndCostsControl.count()) {
-                await ratesAndCostsControl.check({ force: true });
-                return;
-            }
-
-            const ratesAndCostsByLabel = scope.getByLabel('See mortgage rates and costs', { exact: false }).first();
-            if (await ratesAndCostsByLabel.isVisible()) {
-                await ratesAndCostsByLabel.check({ force: true });
-                return;
-            }
-        }
-
-        if (await this.isBorrowingFormVisible()) {
-            return;
-        }
-
-        throw new Error('See mortgage rates and costs option is not visible');
-    }
 
     async clickGetResults() {
         await dismissCookieConsentIfPresent(this.page);
@@ -176,46 +152,39 @@ export class MortgagePage {
     }
 
     async ensureResultsVisible() {
-        await this.page.waitForURL(locators.resultsUrlGlob, { timeout: 30000 });
-    }
+        //
+        const searchDealsNode = this.page
+            .getByText(locators.resultsSearchMortgageDealsText).first();
 
-    async validateKeySections() {
-        for (const section of locators.keySections) {
-            if (section === 'Estimated monthly payments') {
-                const monthlyPatterns = [/Estimated monthly/i, /monthly payment/i, /monthly repayment/i, /Estimated repayment/i];
-                let found = false;
+        const dealsOfferedNode = this.page
+            .getByText(locators.resultsDealsOfferedText).first();
 
-                for (const pattern of monthlyPatterns) {
-                    try {
-                        await this.expectVisibleAcrossScopes(pattern);
-                        found = true;
-                        break;
-                    } catch {
-                        // Try the next monthly variant.
-                    }
-                }
+        // Validate 'Search mortgage deals' is visible
+        try {
+            await searchDealsNode.waitFor({ state: 'visible', timeout: properties.timeouts.results });
+        } catch {
+            throw new Error(`Results page not visible: "${locators.resultsSearchMortgageDealsText}" was not found`);
+        }
 
-                if (!found) {
-                    // Monthly block can render only after final results action in some journeys.
-                    continue;
-                }
-                continue;
-            }
-
-            await this.expectVisibleAcrossScopes(section);
+        // Validate 'Here are the deals we can offer you' is visible
+        try {
+            await dealsOfferedNode.waitFor({ state: 'visible', timeout: properties.timeouts.results });
+        } catch {
+            throw new Error(`Results page not visible: "${locators.resultsDealsOfferedText}" was not found`);
         }
     }
 
-    async ensureYearsValue(expectedYears: string) {
-        for (const scope of this.getScopes()) {
-            const yearsInput = scope.locator(locators.mortgageYearsField).first();
-            if (await yearsInput.isVisible()) {
-                await expect(yearsInput).toHaveValue(expectedYears);
-                return;
-            }
-        }
+    async validateLoanToValueDetails(propertyCost: string, deposit: string) {
+        const formattedPropertyCost = this.formatCurrency(propertyCost);
+        const formattedDeposit = this.formatCurrency(deposit);
 
-        throw new Error('Mortgage years field is not visible for value validation');
+        await this.expectVisibleAcrossScopes(locators.loanToValueHeadingText);
+
+        const detailsText = await this.getVisibleTextByLocatorAcrossScopes(locators.loanToValueDetailsLocator);
+        const normalizedText = this.normalizeSpaces(detailsText);
+
+        expect(normalizedText).toContain(`${locators.loanToValueDetailsPrefixText} ${formattedPropertyCost}`);
+        expect(normalizedText).toContain(`${locators.loanToValueDetailsDepositConnectorText} ${formattedDeposit}`);
     }
 
     private async fillField(selector: string, value: string, fieldName: string) {
@@ -223,7 +192,7 @@ export class MortgagePage {
 
         for (const scope of this.getScopes()) {
             const input = scope.locator(selector).first();
-            await input.waitFor({ state: 'visible', timeout: 8000 }).catch(() => null);
+            await input.waitFor({ state: 'visible', timeout: properties.timeouts.fieldFill }).catch(() => null);
             if (await input.isVisible()) {
                 await input.fill(value);
                 return;
@@ -247,7 +216,7 @@ export class MortgagePage {
         for (const selector of selectors) {
             for (const scope of this.getScopes()) {
                 const input = scope.locator(selector).first();
-                await input.waitFor({ state: 'visible', timeout: 8000 }).catch(() => null);
+                await input.waitFor({ state: 'visible', timeout: properties.timeouts.fieldFill }).catch(() => null);
                 if (await input.isVisible()) {
                     await input.fill(value);
                     return;
@@ -258,7 +227,7 @@ export class MortgagePage {
         throw new Error(`Unable to find ${fieldName} field`);
     }
 
-    private async expectVisibleAcrossScopes(text: string | RegExp) {
+    private async expectVisibleAcrossScopes(text: string) {
         for (const scope of this.getScopes()) {
             const node = scope.getByText(text, { exact: false }).first();
             if (await node.isVisible()) {
@@ -266,7 +235,31 @@ export class MortgagePage {
             }
         }
 
-        throw new Error(`Unable to find visible text: ${text.toString()}`);
+        throw new Error(`Unable to find visible text: ${text}`);
+    }
+
+    private formatCurrency(value: string): string {
+        const numeric = Number(value.replace(/[^0-9.-]/g, ''));
+        if (Number.isNaN(numeric)) {
+            throw new Error(`Invalid currency value: ${value}`);
+        }
+        return `£${numeric.toLocaleString('en-GB')}`;
+    }
+
+    private normalizeSpaces(value: string): string {
+        return value.replace(/\s+/g, ' ').trim();
+    }
+
+    private async getVisibleTextByLocatorAcrossScopes(locator: string): Promise<string> {
+        for (const scope of this.getScopes()) {
+            const node = scope.locator(locator).first();
+            if (await node.isVisible()) {
+                const text = await node.innerText();
+                return text;
+            }
+        }
+
+        throw new Error(`Unable to find visible locator: ${locator}`);
     }
 
     private getScopes(): Array<Page | Frame> {
@@ -280,7 +273,7 @@ export class MortgagePage {
                 return true;
             }
 
-            const heading = scope.getByText(/Borrowing needs/i).first();
+            const heading = scope.getByText('Borrowing needs', { exact: false }).first();
             if (await heading.isVisible()) {
                 return true;
             }
@@ -290,7 +283,7 @@ export class MortgagePage {
     }
 
     private async ensureBorrowingFormReady() {
-        const timeoutMs = 30000;
+        const timeoutMs = properties.timeouts.borrowingForm;
         const start = Date.now();
 
         while (Date.now() - start < timeoutMs) {
@@ -298,10 +291,10 @@ export class MortgagePage {
                 return;
             }
 
-            const loadingBanner = this.page.getByText(/Please wait a few seconds while your content loads/i).first();
+            const loadingBanner = this.page.getByText('Please wait a few seconds while your content loads', { exact: false }).first();
             if (await loadingBanner.isVisible().catch(() => false)) {
-                await loadingBanner.waitFor({ state: 'hidden', timeout: 10000 }).catch(() => null);
-                await this.page.waitForTimeout(500);
+                await loadingBanner.waitFor({ state: 'hidden', timeout: properties.timeouts.loadingBanner }).catch(() => null);
+                await this.page.waitForTimeout(properties.timeouts.loadingSettleDelay);
                 continue;
             }
 
@@ -329,10 +322,10 @@ export class MortgagePage {
 
             if (acted) {
                 await this.page.waitForLoadState('domcontentloaded');
-                await this.page.getByText(/Please wait a few seconds while your content loads/i).first().waitFor({ state: 'hidden', timeout: 10000 }).catch(() => null);
+                await this.page.getByText('Please wait a few seconds while your content loads', { exact: false }).first().waitFor({ state: 'hidden', timeout: properties.timeouts.loadingBanner }).catch(() => null);
             }
 
-            await this.page.waitForTimeout(700);
+            await this.page.waitForTimeout(properties.timeouts.pollDelay);
         }
 
         const snippets: string[] = [];
